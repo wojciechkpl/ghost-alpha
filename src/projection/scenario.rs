@@ -36,8 +36,8 @@ impl ScenarioPath {
         let mut p = t0_price;
         let full = years_from_t0.floor() as usize;
         let frac = years_from_t0 - full as f64;
-        for y in 1..=full {
-            p *= 1.0 + self.yearly_returns[y][&class];
+        for year in &self.yearly_returns[1..=full] {
+            p *= 1.0 + year[&class];
         }
         if frac > 0.0 && full + 1 < self.yearly_returns.len() {
             p *= (1.0 + self.yearly_returns[full + 1][&class]).powf(frac);

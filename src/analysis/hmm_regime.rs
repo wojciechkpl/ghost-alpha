@@ -498,8 +498,8 @@ mod tests {
         let obs = mixed_observations();
         let trained = train(&prior, &obs, 50, 1e-6);
         // Transition matrix rows should still sum to ~1.0
-        for i in 0..N_STATES {
-            let sum: f64 = trained.transition[i].iter().sum();
+        for (i, row) in trained.transition.iter().enumerate() {
+            let sum: f64 = row.iter().sum();
             assert!((sum - 1.0).abs() < 0.01, "Transition row {i} sums to {sum}");
         }
     }
@@ -573,8 +573,8 @@ mod tests {
             );
         }
         // All rows should sum to ~1.0
-        for i in 0..N_STATES {
-            let sum: f64 = trained.transition[i].iter().sum();
+        for (i, row) in trained.transition.iter().enumerate() {
+            let sum: f64 = row.iter().sum();
             assert!((sum - 1.0).abs() < 0.01, "Row {i} sums to {sum}");
         }
     }
