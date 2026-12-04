@@ -800,6 +800,7 @@ For detailed setup including Telegram alerts, Discord webhooks, AI agent integra
 | `plan --treatment hold\|sell-reinvest\|option-b` | Choose RSU treatment for the projection | `src/projection/portfolio_nav.rs` |
 | `plan --paths N --seed N` | Configure MC paths and seed (default 5000 paths, seed 42; reproducible) | `src/projection/monte_carlo.rs` |
 | `edgar facts\|filings <TICKER>` | SEC EDGAR point-in-time XBRL facts and filing lists (free, needs a User-Agent) | `src/cli/edgar.rs` |
+| `qv bands --iv-bear X --iv-base Y --iv-bull Z --tier A\|B\|C [--price P]` | Quality-value price bands and zone (offline) | `src/cli/qv.rs` |
 | `allocate` | Show target fund allocation for a risk profile and brokerage | `src/main.rs` → `Commands::Allocate` |
 | `size` | Recommend position sizes for screening results | `src/main.rs` → `Commands::Size` |
 | `size --portfolio 150000` | Compute sizes for a specific portfolio value | `src/portfolio/sizing.rs` |
@@ -843,6 +844,18 @@ Things to know:
 export GHOST_ALPHA_EDGAR_USER_AGENT="Jane Doe jane@example.com"
 ghost-alpha edgar facts AAPL --concept RevenueFromContractWithCustomerExcludingAssessedTax --as-of 2024-03-01 --format json
 ghost-alpha edgar filings AAPL --form 8-K --item 2.02 --since 2024-01-01
+```
+
+### Quality-value price bands (`ghost-alpha qv bands`)
+
+Offline arithmetic, no API keys or network. Given bear/base/bull intrinsic value per share and a
+quality tier (A, B or C), it prints buy-below, the three-step buy ladder, trim-above and sell-above
+prices (rounded to cents). The command refuses inputs where the unrounded lowest ladder rung is below $0.50. With `--price` it also names the zone (`buy_1`..`buy_3`, `hold`, `trim`,
+`sell_above`; `buy_1..buy_N` follow the ladder length). Margins and multiples come from an optional `[quality_value]` section of the `-c` file
+(see `config.example.toml`); a missing file uses the defaults.
+
+```bash
+ghost-alpha qv bands --iv-bear 214 --iv-base 262 --iv-bull 301 --tier A --price 250 --format json
 ```
 
 Global flags: `-c <path>` (config file), `-v` (verbose logging), `--fixed-weights` (disable adaptive engine).

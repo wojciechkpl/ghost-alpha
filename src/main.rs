@@ -190,6 +190,11 @@ enum Commands {
         #[command(subcommand)]
         action: ghost_alpha::cli::edgar::EdgarCommand,
     },
+    /// Quality-value sleeve tools (offline): price bands from intrinsic values
+    Qv {
+        #[command(subcommand)]
+        action: ghost_alpha::cli::qv::QvCommand,
+    },
     /// Create a data folder with example positions, vesting, symbol map and plan.toml for `plan --data-dir`
     InitData {
         /// Directory to create or fill
@@ -1688,7 +1693,10 @@ async fn main() -> Result<()> {
 
     // MCP mode logs to stderr (stdout is JSON-RPC channel)
     // `edgar --format json` must keep stdout machine-readable, so it logs to stderr too.
-    let log_to_stderr = matches!(cli.command, Commands::Mcp { .. } | Commands::Edgar { .. });
+    let log_to_stderr = matches!(
+        cli.command,
+        Commands::Mcp { .. } | Commands::Edgar { .. } | Commands::Qv { .. }
+    );
 
     let filter = if cli.verbose {
         EnvFilter::new("ghost_alpha=debug,info")
@@ -1719,6 +1727,11 @@ async fn main() -> Result<()> {
     if let Commands::Edgar { action } = cli.command {
         let config_user_agent = edgar_config_user_agent(&cli.config);
         return ghost_alpha::cli::edgar::run(action, config_user_agent.as_deref()).await;
+    }
+
+    // qv bands is pure arithmetic; only an optional `[quality_value]` section is read.
+    if let Commands::Qv { action } = cli.command {
+        return ghost_alpha::cli::qv::run(action, &cli.config);
     }
 
     // init-data only writes template files — no config needed.
@@ -2036,6 +2049,7 @@ async fn main() -> Result<()> {
         Commands::Demo { .. } => unreachable!("Demo is handled before config load"),
         Commands::InitData { .. } => unreachable!("InitData is handled before config load"),
         Commands::Edgar { .. } => unreachable!("Edgar is handled before config load"),
+        Commands::Qv { .. } => unreachable!("Qv is handled before config load"),
         Commands::Serve { port, bind } => {
             run_serve(&cfg, &bind, port).await?;
         }

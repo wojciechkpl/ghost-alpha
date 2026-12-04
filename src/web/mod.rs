@@ -210,6 +210,7 @@ mod tests {
             universe: Vec::new(),
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         AppState {
             repo: Arc::new(repo),

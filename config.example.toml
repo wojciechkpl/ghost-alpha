@@ -52,6 +52,44 @@ retry_delay_secs = 5
 # [discord]
 # webhook_url = ""
 
+# ── Quality-Value sleeve ─────────────────────────────────────────────────────
+# Used by `ghost-alpha qv bands`. Every key is optional; these are the defaults.
+# Only the mos_*, trim/sell and ladder keys affect bands today; the rest are reserved.
+
+[quality_value]
+enabled = true                  # reserved: used from phase F3
+universe = "sp500-pit"          # or "top1000"
+lookback_years = 5  # reserved: used from phase F3
+lookback_mode = "fixed"  # reserved: used from phase F3
+min_years_history = 5  # reserved: used from phase F3
+roe_min = 0.15  # reserved: used from phase F3
+roic_min = 0.12  # reserved: used from phase F3
+gross_margin_min = 0.40  # reserved: used from phase F3
+sector_relative = true  # reserved: used from phase F3
+gm_stdev_max = 0.03  # reserved: used from phase F3
+debt_to_fcf_max = 4.0  # reserved: used from phase F3
+owner_earnings_to_ni_min = 0.8  # reserved: used from phase F3
+share_count_cagr_max = 0.0  # reserved: used from phase F3
+sbc_to_revenue_max = 0.05  # reserved: used from phase F3
+exclude_sectors = ["Financials", "Real Estate"]  # reserved: used from phase F3
+max_names = 20  # reserved: used from phase F3
+max_weight = 0.10  # reserved: used from phase F3
+discount_rate_floor = 0.09  # reserved: used from phase F3
+equity_premium_over_10y = 0.04  # reserved: used from phase F3
+mos_tier_a = 0.15
+mos_tier_b = 0.25
+mos_tier_c = 0.35
+# Trim above base IV x 1.25; sell above bull IV x 1.10
+trim_above_mult = 1.25
+sell_above_mult = 1.10
+# Buy ladder: rung price = base IV x (1 - MoS) x multiple, rounded once to cents
+# (can differ by a cent from rounded buy-below x multiple); fractions must sum to 1
+ladder = [
+  { multiple = 1.0, fraction = 0.40 },
+  { multiple = 0.90, fraction = 0.30 },
+  { multiple = 0.80, fraction = 0.30 },
+]
+
 # ── Alert Thresholds ─────────────────────────────────────────────────────────
 
 [alerts]

@@ -4,6 +4,11 @@ All notable changes to GhostAlpha are documented in this file.
 
 ## [Unreleased] — v2.0
 
+### Quality-value sleeve: price bands
+- **New:** `ghost-alpha qv bands` computes buy-below, a three-step buy ladder, trim-above and sell-above prices from bear/base/bull intrinsic value and a quality tier, and optionally classifies a current price into a zone. Offline; table or JSON output; errors exit non-zero on stderr
+- **New:** `[quality_value]` config section (`AppConfig.quality_value`, defaults when absent, validated) and the `ghost_alpha::strategy` module (`SleeveId`, `Sleeve`, `SleeveRegistry`, `StrategyError`) with the `quality_value` sleeve. The momentum screeners and composite score are unchanged
+- **Changed:** an invalid value or unknown key in `[quality_value]` now fails config loading for every command that reads `config.toml`
+
 ### Concentration hub: spread comparison
 - **New:** the unwind panel gains a "Compare spreads" section that puts selling over 1, 2, 3, 4 and 5 years side by side: calendar years taxed, total tax, average tax rate on the gain, tax saved versus a 1-year sale, after-tax proceeds and year-5 p10/p50 portfolio value, next to a hold row labelled "before tax" (its tax shown as deferred). It uses the controls' cadence, growth, mu and vol, every spread shares the same random draws, and the `years` control picks the current row; the other spread labels link to the page with that `years`. "Saved vs 1 year" is signed and applies the 1-year spread's tax rate on the gain to each spread's gain and shows a leading "+" when positive, so a different price path is not counted as tax saved. With a supported `[profile]` state the tax columns appear, the spread with the lowest tax rate on the gain (not dollars; rates within 0.05 points tie toward the shorter spread) is labelled "Lowest tax rate", and a stacked bar chart shows each spread's federal, state and NIIT tax. New pure API in `portfolio::unwind`: `compare_spreads`, `sell_fractions`, `effective_tax_rate`, `SPREAD_MAX_YEARS`, plus `SpreadRow.gain`, `SpreadRow.gain_tax_rate` and `SpreadRow.saved_vs_1y`; no new query parameters
 
