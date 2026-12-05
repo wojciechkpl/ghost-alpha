@@ -508,6 +508,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert!(reg.provider().is_ok());
@@ -539,6 +540,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert_eq!(reg.channel_names().len(), 1);
@@ -572,6 +574,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert!(reg.channel("webhook-0").is_some());
@@ -599,6 +602,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert!(reg.channel("discord").is_some());
@@ -624,6 +628,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert!(reg.scorer().is_ok());
@@ -657,6 +662,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         let reg = default_registry(&config);
         assert!(reg.scorer_names().contains(&"null"));
@@ -681,6 +687,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         }
     }
 

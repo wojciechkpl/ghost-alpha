@@ -545,6 +545,7 @@ mod tests {
             universe: vec![],
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         }
     }
 

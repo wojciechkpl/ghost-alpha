@@ -426,6 +426,9 @@ pub struct AppConfig {
     /// `--state`, `--filing` and `--other-income`.
     #[serde(default)]
     pub profile: Option<ProfileConfig>,
+    /// Quality-value sleeve settings (`[quality_value]`); defaults when absent.
+    #[serde(default)]
+    pub quality_value: crate::strategy::quality_value::QualityValueConfig,
 }
 
 impl AppConfig {
@@ -530,6 +533,7 @@ impl AppConfig {
             universe: Vec::new(),
             edgar: None,
             profile: None,
+            quality_value: Default::default(),
         };
         config.validate()?;
         Ok(config)
@@ -625,6 +629,12 @@ impl AppConfig {
                 reason: "must be greater than info_score_threshold".into(),
             });
         }
+        self.quality_value
+            .validate()
+            .map_err(|e| ConfigError::InvalidValue {
+                field: "quality_value".into(),
+                reason: e.to_string(),
+            })?;
         Ok(())
     }
 }

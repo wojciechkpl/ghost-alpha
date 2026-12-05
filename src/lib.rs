@@ -14,6 +14,7 @@ pub mod plugins;
 pub mod portfolio;
 pub mod projection;
 pub mod storage;
+pub mod strategy;
 pub mod tax;
 pub mod valuation;
 pub mod web;
