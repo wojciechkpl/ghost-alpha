@@ -4,6 +4,9 @@ All notable changes to GhostAlpha are documented in this file.
 
 ## [Unreleased] — v2.0
 
+### MCP server: notifications
+- **Fixed:** the MCP server (`ghost-alpha mcp` and the `ghost-alpha-mcp` binary) no longer answers or executes JSON-RPC notifications (messages without an `id` member), such as `notifications/initialized`. These used to get a -32601 error with `id: null`, which clients that match replies by order read as the answer to their next request. A message with an explicit `"id": null` is still treated as a request and answered. An id-less `shutdown` no longer stops the server: send it with an id, or close stdin
+
 ### Quality-value sleeve: price bands
 - **New:** `ghost-alpha qv bands` computes buy-below, a three-step buy ladder, trim-above and sell-above prices from bear/base/bull intrinsic value and a quality tier, and optionally classifies a current price into a zone. Offline; table or JSON output; errors exit non-zero on stderr
 - **New:** `[quality_value]` config section (`AppConfig.quality_value`, defaults when absent, validated) and the `ghost_alpha::strategy` module (`SleeveId`, `Sleeve`, `SleeveRegistry`, `StrategyError`) with the `quality_value` sleeve. The momentum screeners and composite score are unchanged
