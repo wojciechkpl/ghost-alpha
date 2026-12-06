@@ -40,10 +40,22 @@ use super::tools;
 struct JsonRpcRequest {
     #[allow(dead_code)]
     jsonrpc: String,
+    /// `None` when the `id` member is absent (a notification); an explicit
+    /// `"id": null` is `Some(Value::Null)` (a request).
+    #[serde(default, deserialize_with = "deserialize_present_id")]
     id: Option<Value>,
     method: String,
     #[serde(default)]
     params: Value,
+}
+
+/// Keeps an explicit `null` as `Some(Value::Null)` so that, together with
+/// `#[serde(default)]`, an absent member is the only way to get `None`.
+fn deserialize_present_id<'de, D>(d: D) -> Result<Option<Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Value::deserialize(d).map(Some)
 }
 
 #[derive(Debug, Serialize)]
@@ -153,12 +165,18 @@ impl McpServer {
                 }
             };
 
-            let id = request.id.clone().unwrap_or(Value::Null);
+            // JSON-RPC 2.0 §4.1: a message without an `id` member is a
+            // notification and must never be answered, whatever the method.
+            // It is not dispatched either: this server needs none of the
+            // client notifications (initialized, cancelled, progress, ...).
+            let Some(id) = request.id else {
+                tracing::debug!(method = %request.method, "ignoring JSON-RPC notification");
+                continue;
+            };
 
             // Route method
             let response = match request.method.as_str() {
                 "initialize" => self.handle_initialize(id),
-                "initialized" => continue, // notification, no response
                 "tools/list" => self.handle_tools_list(id),
                 "tools/call" => self.handle_tools_call(id, &request.params),
                 "resources/list" => self.handle_resources_list(id),
@@ -525,6 +543,16 @@ impl McpServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_request_id_absent_vs_explicit_null() {
+        let absent: JsonRpcRequest =
+            serde_json::from_str(r#"{"jsonrpc":"2.0","method":"x"}"#).unwrap();
+        assert_eq!(absent.id, None);
+        let null: JsonRpcRequest =
+            serde_json::from_str(r#"{"jsonrpc":"2.0","id":null,"method":"x"}"#).unwrap();
+        assert_eq!(null.id, Some(Value::Null));
+    }
 
     fn test_config() -> AppConfig {
         AppConfig {
