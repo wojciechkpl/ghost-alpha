@@ -373,6 +373,7 @@ impl SqliteRepository {
     /// Open (or create) a database at `path` and run migrations.
     pub fn open(path: &str) -> Result<Self, StorageError> {
         let conn = Connection::open(path)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         run_migrations(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),

@@ -177,14 +177,18 @@ impl YahooProvider {
                 .send()
                 .await
                 .map_err(|e| {
-                    backoff::Error::permanent(DataError::Http(format!("Request failed: {e}")))
+                    backoff::Error::permanent(DataError::Http(format!(
+                        "Request failed: {}",
+                        e.without_url()
+                    )))
                 })?;
 
             let status = resp.status();
             if status.is_success() {
                 resp.text().await.map_err(|e| {
                     backoff::Error::permanent(DataError::Http(format!(
-                        "Failed to read response body: {e}"
+                        "Failed to read response body: {}",
+                        e.without_url()
                     )))
                 })
             } else if status.as_u16() == 429 {

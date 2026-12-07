@@ -195,6 +195,11 @@ enum Commands {
         #[command(subcommand)]
         action: ghost_alpha::cli::qv::QvCommand,
     },
+    /// Scheduled jobs: list, run, status, and systemd/launchd unit files (nothing is installed)
+    Jobs {
+        #[command(subcommand)]
+        action: ghost_alpha::cli::jobs::JobsCommand,
+    },
     /// Create a data folder with example positions, vesting, symbol map and plan.toml for `plan --data-dir`
     InitData {
         /// Directory to create or fill
@@ -1695,7 +1700,7 @@ async fn main() -> Result<()> {
     // `edgar --format json` must keep stdout machine-readable, so it logs to stderr too.
     let log_to_stderr = matches!(
         cli.command,
-        Commands::Mcp { .. } | Commands::Edgar { .. } | Commands::Qv { .. }
+        Commands::Mcp { .. } | Commands::Edgar { .. } | Commands::Qv { .. } | Commands::Jobs { .. }
     );
 
     let filter = if cli.verbose {
@@ -1732,6 +1737,17 @@ async fn main() -> Result<()> {
     // qv bands is pure arithmetic; only an optional `[quality_value]` section is read.
     if let Commands::Qv { action } = cli.command {
         return ghost_alpha::cli::qv::run(action, &cli.config);
+    }
+
+    // jobs reads only `[jobs]` and `[storage]`, so a missing Finnhub key never blocks it.
+    if let Commands::Jobs { action } = cli.command {
+        let code = ghost_alpha::cli::jobs::run(action, &cli.config)?;
+        if code != 0 {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            std::process::exit(code);
+        }
+        return Ok(());
     }
 
     // init-data only writes template files — no config needed.
@@ -2050,6 +2066,7 @@ async fn main() -> Result<()> {
         Commands::InitData { .. } => unreachable!("InitData is handled before config load"),
         Commands::Edgar { .. } => unreachable!("Edgar is handled before config load"),
         Commands::Qv { .. } => unreachable!("Qv is handled before config load"),
+        Commands::Jobs { .. } => unreachable!("Jobs is handled before config load"),
         Commands::Serve { port, bind } => {
             run_serve(&cfg, &bind, port).await?;
         }

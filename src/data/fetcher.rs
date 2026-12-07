@@ -134,7 +134,10 @@ impl FinnhubClient {
 
         let op = || async {
             let response = self.client.get(url).send().await.map_err(|e| {
-                backoff::Error::permanent(DataError::Http(format!("Request failed: {}", e)))
+                backoff::Error::permanent(DataError::Http(format!(
+                    "Request failed: {}",
+                    e.without_url()
+                )))
             })?;
 
             let status = response.status();
@@ -142,7 +145,7 @@ impl FinnhubClient {
                 let body = response.text().await.map_err(|e| {
                     backoff::Error::permanent(DataError::Http(format!(
                         "Failed to read response body: {}",
-                        e
+                        e.without_url()
                     )))
                 })?;
                 Ok(body)

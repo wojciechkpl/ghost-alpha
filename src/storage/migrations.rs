@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/016_etf_snapshots.sql"),
     include_str!("../../migrations/017_decision_log.sql"),
     include_str!("../../migrations/018_strategy_beliefs.sql"),
+    include_str!("../../migrations/019_job_runs.sql"),
 ];
 
 /// Apply all pending migrations to the connection.
@@ -101,8 +102,8 @@ mod tests {
             .query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0))
             .expect("query version");
         assert_eq!(
-            version, 18,
-            "Schema should be at version 18 after migrations"
+            version, 19,
+            "Schema should be at version 19 after migrations"
         );
     }
 

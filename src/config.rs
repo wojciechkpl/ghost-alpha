@@ -429,6 +429,9 @@ pub struct AppConfig {
     /// Quality-value sleeve settings (`[quality_value]`); defaults when absent.
     #[serde(default)]
     pub quality_value: crate::strategy::quality_value::QualityValueConfig,
+    /// Jobs runner settings (`[jobs]`); defaults when absent.
+    #[serde(default)]
+    pub jobs: crate::jobs::JobsConfig,
 }
 
 impl AppConfig {
@@ -534,6 +537,7 @@ impl AppConfig {
             edgar: None,
             profile: None,
             quality_value: Default::default(),
+            jobs: Default::default(),
         };
         config.validate()?;
         Ok(config)
@@ -634,6 +638,12 @@ impl AppConfig {
             .map_err(|e| ConfigError::InvalidValue {
                 field: "quality_value".into(),
                 reason: e.to_string(),
+            })?;
+        self.jobs
+            .validate()
+            .map_err(|reason| ConfigError::InvalidValue {
+                field: "jobs".into(),
+                reason,
             })?;
         Ok(())
     }

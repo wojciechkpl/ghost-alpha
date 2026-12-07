@@ -118,7 +118,11 @@ impl AlertChannel for WebhookChannel {
         }
 
         let response = request.send().await.map_err(|e| {
-            AlertError::ChannelUnavailable(format!("Webhook POST to {} failed: {}", self.url, e))
+            AlertError::ChannelUnavailable(format!(
+                "Webhook POST to {} failed: {}",
+                host_of(&self.url),
+                e.without_url()
+            ))
         })?;
 
         if response.status().is_success() {
@@ -131,10 +135,11 @@ impl AlertChannel for WebhookChannel {
             Ok(())
         } else {
             let status = response.status().as_u16();
-            let body = response.text().await.unwrap_or_default();
+            // Host and status only: the URL path/query and the body may carry secrets.
             Err(AlertError::ChannelUnavailable(format!(
-                "Webhook {} returned {}: {}",
-                self.url, status, body
+                "Webhook {} returned {}",
+                host_of(&self.url),
+                status
             )))
         }
     }
@@ -144,6 +149,14 @@ impl AlertChannel for WebhookChannel {
         // This is fine because channels are long-lived singletons.
         Box::leak(self.label.clone().into_boxed_str())
     }
+}
+
+/// Host part of a webhook URL; the path and query often carry the secret.
+fn host_of(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "(invalid url)".to_string())
 }
 
 #[cfg(test)]
