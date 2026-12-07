@@ -6,6 +6,7 @@ pub mod cli;
 pub mod config;
 pub mod data;
 pub mod error;
+pub mod fundamentals;
 pub mod jobs;
 pub mod mcp;
 pub mod optimize;

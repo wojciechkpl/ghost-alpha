@@ -15,10 +15,11 @@ use clap::{Subcommand, ValueEnum};
 use serde_json::json;
 
 use crate::data::edgar::{
-    Cik, CompanyFacts, EdgarClient, EdgarConfig, EdgarError, Fact, Filing, Periodicity,
-    DEFAULT_DATA_BASE, DEFAULT_WWW_BASE,
+    parse_company_facts, Cik, CompanyFacts, EdgarClient, EdgarConfig, EdgarError, Fact, Filing,
+    Periodicity, DEFAULT_DATA_BASE, DEFAULT_WWW_BASE,
 };
 use crate::data::nport::{exposure, Exposure, Holding, IssuerMatcher, NportFiling, NportReport};
+use crate::fundamentals::{normalize, ConceptTable, FiscalPeriod, StandardPeriod};
 
 /// Env var holding the SEC User-Agent (`"<app or name> <contact email>"`).
 pub const ENV_USER_AGENT: &str = "GHOST_ALPHA_EDGAR_USER_AGENT";
@@ -78,6 +79,26 @@ pub enum EdgarCommand {
         /// Only use filings filed on or before this date (YYYY-MM-DD); default today
         #[arg(long)]
         as_of: Option<NaiveDate>,
+        /// Output format
+        #[arg(long, value_enum, default_value = "table")]
+        format: EdgarFormat,
+    },
+    /// Standard line items (revenue, net income, capex, ...) per fiscal year or quarter, with provenance
+    Normalize {
+        /// Ticker (e.g. AAPL) or all-digit CIK (display only with --facts-file)
+        ticker: String,
+        /// Read a companyfacts JSON file instead of fetching (no network, User-Agent or config needed)
+        #[arg(long, value_name = "PATH")]
+        facts_file: Option<PathBuf>,
+        /// Only use filings filed on or before this date (YYYY-MM-DD); default today
+        #[arg(long)]
+        as_of: Option<NaiveDate>,
+        /// Print fiscal years only (the default)
+        #[arg(long, conflicts_with = "quarterly")]
+        annual: bool,
+        /// Print quarters only (Q2-Q4 can be derived: year-to-date and FY differences, or Q4 as FY minus Q1-Q3)
+        #[arg(long)]
+        quarterly: bool,
         /// Output format
         #[arg(long, value_enum, default_value = "table")]
         format: EdgarFormat,
@@ -196,8 +217,38 @@ pub fn build_client(config_user_agent: Option<&str>) -> Result<EdgarClient, Edga
 /// `config_user_agent` is the `[edgar] user_agent` from config.toml, if any;
 /// the env var takes precedence.
 pub async fn run(cmd: EdgarCommand, config_user_agent: Option<&str>) -> Result<()> {
+    // `normalize --facts-file` is fully offline: no User-Agent, cache or network.
+    if let EdgarCommand::Normalize {
+        ticker,
+        facts_file: Some(path),
+        as_of,
+        quarterly,
+        format,
+        ..
+    } = &cmd
+    {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read facts file {}", path.display()))?;
+        let facts = parse_company_facts(&text)
+            .with_context(|| format!("{} is not a companyfacts document", path.display()))?;
+        print_normalized(&facts, ticker, *as_of, *quarterly, *format)?;
+        return Ok(());
+    }
     let client = build_client(config_user_agent)?;
     match cmd {
+        EdgarCommand::Normalize {
+            ticker,
+            as_of,
+            quarterly,
+            format,
+            ..
+        } => {
+            let facts = client
+                .company_facts(&ticker)
+                .await
+                .with_context(|| format!("edgar normalize failed for {ticker}"))?;
+            print_normalized(&facts, &ticker, as_of, quarterly, format)?;
+        }
         EdgarCommand::Facts {
             ticker,
             concept,
@@ -343,6 +394,77 @@ pub async fn run(cmd: EdgarCommand, config_user_agent: Option<&str>) -> Result<(
         }
     }
     Ok(())
+}
+
+fn print_normalized(
+    facts: &CompanyFacts,
+    ticker: &str,
+    as_of: Option<NaiveDate>,
+    quarterly: bool,
+    format: EdgarFormat,
+) -> Result<()> {
+    let as_of = as_of.unwrap_or_else(|| chrono::Local::now().date_naive());
+    let periods: Vec<StandardPeriod> = normalize(facts, &ConceptTable::builtin(), as_of)
+        .into_iter()
+        .filter(|p| (p.fiscal_period != FiscalPeriod::FY) == quarterly)
+        .collect();
+    match format {
+        EdgarFormat::Json => println!("{}", serde_json::to_string_pretty(&periods)?),
+        EdgarFormat::Table => {
+            if periods.is_empty() {
+                eprintln!("no fiscal periods filed on or before {as_of} for {ticker}");
+            }
+            print!(
+                "{}",
+                render_normalized_table(&facts.entity_name, ticker, as_of, &periods)
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Plain-text rendering: one block per period, one line per resolved item.
+fn render_normalized_table(
+    entity: &str,
+    ticker: &str,
+    as_of: NaiveDate,
+    periods: &[StandardPeriod],
+) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    for p in periods {
+        let start = p.start.map_or_else(|| "?".to_string(), |s| s.to_string());
+        let _ = writeln!(
+            out,
+            "{entity} ({ticker}) {:?} FY{}  {start} .. {}  (as of {as_of}){}",
+            p.fiscal_period,
+            p.fiscal_year,
+            p.end,
+            if p.non_usd { "  [non-USD filer]" } else { "" }
+        );
+        for (item, v) in &p.items {
+            let pr = &v.provenance;
+            let source = match &pr.concept {
+                Some(c) => format!(
+                    "{c}  {} {} {}",
+                    pr.form.as_deref().unwrap_or("-"),
+                    pr.filed.map_or_else(|| "-".to_string(), |d| d.to_string()),
+                    pr.accn.as_deref().unwrap_or("-")
+                ),
+                None => format!(
+                    "derived from {}",
+                    pr.derived_from
+                        .iter()
+                        .map(|i| i.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
+            let _ = writeln!(out, "  {:<26} {:>18}  {source}", item.as_str(), v.value);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// A successful overlap lookup for one ETF.

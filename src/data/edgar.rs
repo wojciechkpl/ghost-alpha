@@ -499,6 +499,31 @@ impl CompanyFacts {
             .max_by(|a, b| a.precedence().cmp(&b.precedence()))
     }
 
+    /// Like [`Self::value_as_of`] over several equivalent periods (for example the same fiscal year
+    /// reported under start dates a day apart): the winner is the latest filing across all of them (an
+    /// amendment beats the original on the same day, then the higher accession number), so a later recast
+    /// under a shifted start still wins. On an exact tie the period listed first in `periods` wins,
+    /// whatever the file order.
+    pub fn value_as_of_any(
+        &self,
+        taxonomy: &str,
+        concept: &str,
+        unit: &str,
+        periods: &[Period],
+        as_of: NaiveDate,
+    ) -> Option<&Fact> {
+        self.facts(taxonomy, concept, unit)
+            .iter()
+            .filter(|f| f.filed <= as_of)
+            .filter_map(|f| periods.iter().position(|p| p.matches(f)).map(|i| (f, i)))
+            .max_by(|(a, i), (b, j)| {
+                (a.filed, a.is_amendment(), a.accn.as_str())
+                    .cmp(&(b.filed, b.is_amendment(), b.accn.as_str()))
+                    .then(j.cmp(i))
+            })
+            .map(|(f, _)| f)
+    }
+
     /// Point-in-time time series: one fact per period end, ascending by `end`.
     ///
     /// `as_of` is inclusive of the filing date (see [`Self::value_as_of`]).
