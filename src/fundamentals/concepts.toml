@@ -1,0 +1,323 @@
+# Built-in concept table for the F1 normalizer (embedded with include_str!).
+#
+# Per line item: an ordered alias chain of "taxonomy:Concept" names, the unit facts are read in, and the
+# sign convention. For each exact reporting period the FIRST alias with a value wins, so order matters:
+# put the broadest/most modern concept first and legacy or narrower ones after it.
+#
+# Rules (enforced at load): every line item appears exactly once, every alias and component is unique
+# across the whole table, units are USD, shares or USD/shares. `sign` defaults to "as_reported";
+# "positive_outflow" stores the absolute value of a reported cash outflow (applied AFTER any subtraction,
+# which always uses the raw reported values; a derived outflow keeps the sign of its total input, so the
+# stored quarters sum to the year). Two optional fallbacks, tried only when no alias resolves:
+# - `components = [[slot], [slot], ...]`: each slot is a first-wins chain of concepts; the item is the sum
+#   of the slots that resolve (provenance lists the concept used per slot).
+# - `difference = ["minuend", "subtrahend"]`: minuend - subtrahend, each operand resolved independently
+#   (latest filing wins), so two items that share a concept share the fact and stay consistent (long-term
+#   plus short-term debt keeps the same total after a reclassification). Provenance `filed` is the later one.
+#
+# Judgment calls worth knowing:
+# - revenue prefers us-gaap:Revenues (companyfacts holds entity-total facts only, so it is the total), then
+#   the ASC 606 contract-revenue concept. Oil majors' "revenues and other income" is accepted as is.
+# - total_equity prefers parent StockholdersEquity (consistent with parent-only net income); the
+#   NCI-inclusive concept is the fallback. Derived total liabilities (assets - equity) therefore include
+#   non-controlling interests, which is conservative for leverage ratios.
+# - long_term_debt lists noncurrent concepts only. us-gaap:LongTermDebt includes current maturities, so it is
+#   never an alias; the `difference` key derives LongTermDebt - LongTermDebtCurrent when no noncurrent
+#   concept exists.
+# - short_term_debt is DebtCurrent, else two slots summed: [ShortTermBorrowings, else CommercialPaper, else
+#   OtherShortTermBorrowings] + [LongTermDebtCurrent]. ShortTermBorrowings is the total of commercial paper and
+#   other short-term borrowings, so they are alternatives, not addends. Known under-count: a filer tagging
+#   CommercialPaper and Other without the total has Other missed (F1b to check).
+# - Derived quarters (Q4 = FY - quarters, Q2 = 6M - Q1, Q3 = 9M - 6M) are plugs: they move whenever any input is
+#   restated, including an earlier quarter restated in a later 10-Q. Their `filed` date is the latest input's.
+# - acquisitions is as_reported: net cash received from a disposal can make it negative.
+# - shares_outstanding leads with the dei cover-page count; its date rarely equals a period end, so in
+#   practice the us-gaap balance-sheet count resolves (the cover-page value is used only on an exact date match).
+# - sga is the combined SG&A line only; G&A-only or selling-only lines are NOT substituted.
+# - Fiscal-year labels use the end date; a year ending in the first 7 days of January belongs to the previous
+#   year. Known edge: when a concept's ends straddle Jan 7/8 the label follows the end with most facts.
+# - After a fiscal-year-end change, a transition period that conflicts with a regular quarter or year is not
+#   emitted (the one inside a filed fiscal year wins). Two FY rows can then share a label; key on `end`.
+# - Every subtraction requires its inputs to share one concept and to sit inside the minuend's span; otherwise
+#   the item stays missing.
+# - Financial-sector concepts (net interest income, premiums, ...) are out of scope.
+
+[revenue]
+aliases = [
+  "us-gaap:Revenues",
+  "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+  "us-gaap:SalesRevenueNet",
+  "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+  "us-gaap:SalesRevenueGoodsNet",
+  "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
+]
+unit = "USD"
+sign = "as_reported"
+
+[cost_of_revenue]
+aliases = [
+  "us-gaap:CostOfRevenue",
+  "us-gaap:CostOfGoodsAndServicesSold",
+  "us-gaap:CostOfGoodsSold",
+  "us-gaap:CostOfServices",
+  "us-gaap:CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+]
+unit = "USD"
+sign = "as_reported"
+
+[gross_profit]
+aliases = [
+  "us-gaap:GrossProfit",
+]
+unit = "USD"
+sign = "as_reported"
+
+[research_development]
+aliases = [
+  "us-gaap:ResearchAndDevelopmentExpense",
+  "us-gaap:ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+  "us-gaap:ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost",
+]
+unit = "USD"
+sign = "as_reported"
+
+[sga]
+aliases = [
+  "us-gaap:SellingGeneralAndAdministrativeExpense",
+]
+unit = "USD"
+sign = "as_reported"
+
+[operating_income]
+aliases = [
+  "us-gaap:OperatingIncomeLoss",
+]
+unit = "USD"
+sign = "as_reported"
+
+[interest_expense]
+aliases = [
+  "us-gaap:InterestExpense",
+  "us-gaap:InterestExpenseNonoperating",
+  "us-gaap:InterestExpenseDebt",
+  "us-gaap:InterestAndDebtExpense",
+  "us-gaap:InterestExpenseLongTermDebt",
+]
+unit = "USD"
+sign = "positive_outflow"
+
+[pretax_income]
+aliases = [
+  "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+  "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+]
+unit = "USD"
+sign = "as_reported"
+
+[income_tax]
+aliases = [
+  "us-gaap:IncomeTaxExpenseBenefit",
+]
+unit = "USD"
+sign = "as_reported"
+
+[net_income]
+aliases = [
+  "us-gaap:NetIncomeLoss",
+  "us-gaap:ProfitLoss",
+  "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic",
+]
+unit = "USD"
+sign = "as_reported"
+
+[eps_diluted]
+aliases = [
+  "us-gaap:EarningsPerShareDiluted",
+  "us-gaap:EarningsPerShareBasicAndDiluted",
+]
+unit = "USD/shares"
+sign = "as_reported"
+
+[shares_diluted_weighted]
+aliases = [
+  "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+  "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+]
+unit = "shares"
+sign = "as_reported"
+
+[depreciation_amortization]
+aliases = [
+  "us-gaap:DepreciationDepletionAndAmortization",
+  "us-gaap:DepreciationAndAmortization",
+  "us-gaap:DepreciationAmortizationAndAccretionNet",
+  "us-gaap:Depreciation",
+]
+unit = "USD"
+sign = "as_reported"
+
+[stock_based_compensation]
+aliases = [
+  "us-gaap:ShareBasedCompensation",
+  "us-gaap:AllocatedShareBasedCompensationExpense",
+]
+unit = "USD"
+sign = "as_reported"
+
+[cash]
+aliases = [
+  "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+  "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+  "us-gaap:Cash",
+]
+unit = "USD"
+sign = "as_reported"
+
+[short_term_investments]
+aliases = [
+  "us-gaap:ShortTermInvestments",
+  "us-gaap:MarketableSecuritiesCurrent",
+  "us-gaap:AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+  "us-gaap:OtherShortTermInvestments",
+]
+unit = "USD"
+sign = "as_reported"
+
+[receivables]
+aliases = [
+  "us-gaap:AccountsReceivableNetCurrent",
+  "us-gaap:ReceivablesNetCurrent",
+  "us-gaap:AccountsAndOtherReceivablesNetCurrent",
+  "us-gaap:AccountsReceivableNet",
+]
+unit = "USD"
+sign = "as_reported"
+
+[inventory]
+aliases = [
+  "us-gaap:InventoryNet",
+]
+unit = "USD"
+sign = "as_reported"
+
+[current_assets]
+aliases = [
+  "us-gaap:AssetsCurrent",
+]
+unit = "USD"
+sign = "as_reported"
+
+[total_assets]
+aliases = [
+  "us-gaap:Assets",
+]
+unit = "USD"
+sign = "as_reported"
+
+[goodwill]
+aliases = [
+  "us-gaap:Goodwill",
+]
+unit = "USD"
+sign = "as_reported"
+
+[intangibles]
+aliases = [
+  "us-gaap:IntangibleAssetsNetExcludingGoodwill",
+  "us-gaap:FiniteLivedIntangibleAssetsNet",
+]
+unit = "USD"
+sign = "as_reported"
+
+[current_liabilities]
+aliases = [
+  "us-gaap:LiabilitiesCurrent",
+]
+unit = "USD"
+sign = "as_reported"
+
+[short_term_debt]
+aliases = [
+  "us-gaap:DebtCurrent",
+]
+components = [
+  ["us-gaap:ShortTermBorrowings", "us-gaap:CommercialPaper", "us-gaap:OtherShortTermBorrowings"],
+  ["us-gaap:LongTermDebtCurrent"],
+]
+unit = "USD"
+sign = "as_reported"
+[long_term_debt]
+difference = ["us-gaap:LongTermDebt", "us-gaap:LongTermDebtCurrent"]
+aliases = [
+  "us-gaap:LongTermDebtNoncurrent",
+  "us-gaap:LongTermDebtAndCapitalLeaseObligations",
+  "us-gaap:LongTermNotesPayable",
+]
+unit = "USD"
+sign = "as_reported"
+
+[total_liabilities]
+aliases = [
+  "us-gaap:Liabilities",
+]
+unit = "USD"
+sign = "as_reported"
+
+[total_equity]
+aliases = [
+  "us-gaap:StockholdersEquity",
+  "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+]
+unit = "USD"
+sign = "as_reported"
+
+[shares_outstanding]
+aliases = [
+  "dei:EntityCommonStockSharesOutstanding",
+  "us-gaap:CommonStockSharesOutstanding",
+]
+unit = "shares"
+sign = "as_reported"
+
+[cfo]
+aliases = [
+  "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+  "us-gaap:NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+]
+unit = "USD"
+sign = "as_reported"
+
+[capex]
+aliases = [
+  "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+  "us-gaap:PaymentsToAcquireProductiveAssets",
+  "us-gaap:PaymentsForCapitalImprovements",
+  "us-gaap:PaymentsToAcquireOtherPropertyPlantAndEquipment",
+]
+unit = "USD"
+sign = "positive_outflow"
+
+[dividends_paid]
+aliases = [
+  "us-gaap:PaymentsOfDividends",
+  "us-gaap:PaymentsOfDividendsCommonStock",
+  "us-gaap:PaymentsOfOrdinaryDividends",
+]
+unit = "USD"
+sign = "positive_outflow"
+
+[buybacks]
+aliases = [
+  "us-gaap:PaymentsForRepurchaseOfCommonStock",
+  "us-gaap:PaymentsForRepurchaseOfEquity",
+]
+unit = "USD"
+sign = "positive_outflow"
+
+[acquisitions]
+aliases = [
+  "us-gaap:PaymentsToAcquireBusinessesNetOfCashAcquired",
+  "us-gaap:PaymentsToAcquireBusinessesGross",
+]
+unit = "USD"
+sign = "as_reported"

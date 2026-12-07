@@ -800,6 +800,7 @@ For detailed setup including Telegram alerts, Discord webhooks, AI agent integra
 | `plan --treatment hold\|sell-reinvest\|option-b` | Choose RSU treatment for the projection | `src/projection/portfolio_nav.rs` |
 | `plan --paths N --seed N` | Configure MC paths and seed (default 5000 paths, seed 42; reproducible) | `src/projection/monte_carlo.rs` |
 | `edgar facts\|filings <TICKER>` | SEC EDGAR point-in-time XBRL facts and filing lists (free, needs a User-Agent) | `src/cli/edgar.rs` |
+| `edgar normalize <TICKER> [--as-of D] [--annual\|--quarterly] [--format table\|json] [--facts-file PATH]` | Standard line items (33: revenue, net income, capex, ...) per fiscal year or quarter from XBRL facts, with per-value provenance; gross profit, total liabilities, year-to-date quarters and Q4 are derived only to fill gaps. `--facts-file` works offline | `src/fundamentals/`, `src/cli/edgar.rs` |
 | `qv bands --iv-bear X --iv-base Y --iv-bull Z --tier A\|B\|C [--price P]` | Quality-value price bands and zone (offline) | `src/cli/qv.rs` |
 | `jobs list [--format table\|json]` | Registered jobs (`momentum-eod`, `health`, `backup`) with schedules, timeouts and attempts | `src/cli/jobs.rs` |
 | `jobs run <job>` | Run one job now: pause file, runner lock, whole-run timeout and retries apply; exits 0 ok/paused, 1 failed, 2 blocked, 3 partial, 4 timeout, 5 locked, 64 unknown job or missing config/database, 130 interrupted | `src/cli/jobs.rs` |
