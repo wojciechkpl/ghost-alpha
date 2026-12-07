@@ -211,6 +211,7 @@ mod tests {
             edgar: None,
             profile: None,
             quality_value: Default::default(),
+            jobs: Default::default(),
         };
         AppState {
             repo: Arc::new(repo),

@@ -801,6 +801,11 @@ For detailed setup including Telegram alerts, Discord webhooks, AI agent integra
 | `plan --paths N --seed N` | Configure MC paths and seed (default 5000 paths, seed 42; reproducible) | `src/projection/monte_carlo.rs` |
 | `edgar facts\|filings <TICKER>` | SEC EDGAR point-in-time XBRL facts and filing lists (free, needs a User-Agent) | `src/cli/edgar.rs` |
 | `qv bands --iv-bear X --iv-base Y --iv-bull Z --tier A\|B\|C [--price P]` | Quality-value price bands and zone (offline) | `src/cli/qv.rs` |
+| `jobs list [--format table\|json]` | Registered jobs (`momentum-eod`, `health`, `backup`) with schedules, timeouts and attempts | `src/cli/jobs.rs` |
+| `jobs run <job>` | Run one job now: pause file, runner lock, whole-run timeout and retries apply; exits 0 ok/paused, 1 failed, 2 blocked, 3 partial, 4 timeout, 5 locked, 64 unknown job or missing config/database, 130 interrupted | `src/cli/jobs.rs` |
+| `jobs status [--days N] [--format table\|json]` | Last run per job, run counts, pause and lock state; flags crashed `running` rows as stale | `src/cli/jobs.rs` |
+| `jobs install-systemd [--dry-run] [--unit-dir DIR] [--force]` | Render systemd user service and timer units; prints the `systemctl` / `loginctl` commands to run, never runs them | `src/cli/jobs.rs` |
+| `jobs install-launchd [--dry-run] [--agent-dir DIR] [--force]` | Render launchd plists; prints the `launchctl bootstrap` commands, never runs them | `src/cli/jobs.rs` |
 | `allocate` | Show target fund allocation for a risk profile and brokerage | `src/main.rs` → `Commands::Allocate` |
 | `size` | Recommend position sizes for screening results | `src/main.rs` → `Commands::Size` |
 | `size --portfolio 150000` | Compute sizes for a specific portfolio value | `src/portfolio/sizing.rs` |

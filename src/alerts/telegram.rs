@@ -141,7 +141,10 @@ impl TelegramChannel {
             .send()
             .await
             .map_err(|e| {
-                AlertError::ChannelUnavailable(format!("Telegram request failed: {}", e))
+                AlertError::ChannelUnavailable(format!(
+                    "Telegram request failed: {}",
+                    e.without_url()
+                ))
             })?;
 
         if response.status().is_success() {

@@ -35,6 +35,7 @@ toml         = "0.8"
 clap         = { version = "4", features = ["derive", "color", "env"] }
 rusqlite     = { version = "0.31", features = ["bundled"] }
 chrono       = { version = "0.4", features = ["serde"] }
+chrono-tz    = "0.10"   # IANA time zones for job schedules
 tracing      = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow       = "1"
@@ -75,6 +76,10 @@ uuid         = { version = "1", features = ["v4", "serde"] }
 nalgebra = "0.33"
 rand_distr = "0.4"
 rand_chacha = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc         = "0.2"    # kill a timed-out job's process group
+signal-hook  = "0.3"    # SIGINT/SIGTERM/SIGHUP -> interrupt flag for `jobs run`
 
 [dev-dependencies]
 tokio-test   = "0.4"

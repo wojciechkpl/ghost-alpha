@@ -177,3 +177,17 @@ active_screener = "minervini"
 # [broker]
 # default_mode = "dry-run"         # dry-run, paper, or live
 # confirm_live_trades = true       # Require interactive confirmation for live trades
+
+# ── Jobs runner (optional) ────────────────────────────────────────────────
+# Used by `ghost-alpha jobs ...` (scheduled momentum screen, health check, backup).
+# Pause switch: create the pause file (or set GHOST_ALPHA_PAUSE_FILE) and runs are
+# recorded as "paused" without starting anything.
+
+[jobs]
+timezone = "America/Los_Angeles"   # IANA name; schedules are written in this zone
+pause_file = ""                    # empty = ~/.config/ghost-alpha/pause
+lock_dir = ""                      # empty = $XDG_RUNTIME_DIR/ghost-alpha, else ~/.local/state/ghost-alpha
+log_dir = "logs"                   # relative to the working directory
+backup_dir = "backups"
+lock_wait_secs = 2400             # poll a busy lock this long before recording "locked" (0 = no wait, max 86400)
+backup_keep = 14                   # newest ghost_alpha-*.db backups to keep (>= 1)

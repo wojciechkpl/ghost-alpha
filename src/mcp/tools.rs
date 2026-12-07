@@ -352,6 +352,7 @@ mod tests {
             edgar: None,
             profile: None,
             quality_value: Default::default(),
+            jobs: Default::default(),
         };
         let output = masked_config(&config);
         assert_eq!(output.finnhub_api_key, "sk...89");
@@ -379,6 +380,7 @@ mod tests {
             edgar: None,
             profile: None,
             quality_value: Default::default(),
+            jobs: Default::default(),
         };
         let output = masked_config(&config);
         assert_eq!(output.finnhub_api_key, "****");

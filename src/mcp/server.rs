@@ -574,6 +574,7 @@ mod tests {
             edgar: None,
             profile: None,
             quality_value: Default::default(),
+            jobs: Default::default(),
         }
     }
 

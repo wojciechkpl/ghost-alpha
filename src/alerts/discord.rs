@@ -123,7 +123,10 @@ impl AlertChannel for DiscordChannel {
             .send()
             .await
             .map_err(|e| {
-                AlertError::ChannelUnavailable(format!("Discord webhook failed: {}", e))
+                AlertError::ChannelUnavailable(format!(
+                    "Discord webhook failed: {}",
+                    e.without_url()
+                ))
             })?;
 
         if response.status().is_success() || response.status().as_u16() == 204 {
