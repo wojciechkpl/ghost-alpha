@@ -75,6 +75,13 @@ pub(super) const ALLOWED_TABLE_FUNCTIONS: &[&str] = &[
     "pragma_version",
 ];
 
+/// Scalar functions that plan or run SQL while the query executes, refused by name wherever they appear
+/// in the parse tree (scalar calls always do). `json_serialize_plan` binds arbitrary SQL, and with
+/// `optimize := true` constant-folds it outside the memory limit and the timeout. Kept next to
+/// [`ALLOWED_TABLE_FUNCTIONS`]; a denylist is enough because, unlike table functions, a scalar call can
+/// only appear under its own name.
+pub(super) const DENIED_SCALAR_FUNCTIONS: &[&str] = &["json_serialize_plan"];
+
 const NOT_A_SELECT: &str = "only a single SELECT statement is allowed";
 
 /// An error message for the user: DuckDB appends the offending SQL (`LINE 1: ...`), which would show
@@ -300,9 +307,23 @@ fn plan_functions(v: &serde_json::Value, out: &mut Vec<String>) {
 
 /// Every table function a serialized parse tree references, anywhere in it (subqueries, CTEs, joins,
 /// set operations, lateral references, PIVOT sources, function arguments).
-fn tree_functions(v: &serde_json::Value, out: &mut Vec<String>) {
+fn tree_functions(v: &serde_json::Value, out: &mut Vec<String>, denied: &mut Vec<String>) {
     match v {
         serde_json::Value::Object(map) => {
+            if map
+                .get("class")
+                .and_then(|c| c.as_str())
+                .is_some_and(|c| c.eq_ignore_ascii_case("FUNCTION"))
+            {
+                if let Some(name) = map.get("function_name").and_then(|n| n.as_str()) {
+                    if DENIED_SCALAR_FUNCTIONS
+                        .iter()
+                        .any(|d| d.eq_ignore_ascii_case(name))
+                    {
+                        denied.push(name.to_lowercase());
+                    }
+                }
+            }
             if map.get("type").and_then(|t| t.as_str()) == Some("TABLE_FUNCTION") {
                 match map
                     .get("function")
@@ -314,9 +335,11 @@ fn tree_functions(v: &serde_json::Value, out: &mut Vec<String>) {
                     None => out.push("<unnamed>".to_string()),
                 }
             }
-            map.values().for_each(|c| tree_functions(c, out));
+            map.values().for_each(|c| tree_functions(c, out, denied));
         }
-        serde_json::Value::Array(items) => items.iter().for_each(|i| tree_functions(i, out)),
+        serde_json::Value::Array(items) => {
+            items.iter().for_each(|i| tree_functions(i, out, denied))
+        }
         _ => {}
     }
 }
@@ -393,7 +416,7 @@ unsafe fn inspect(
         if statement_count(con, wrapped).0 != 1 {
             // The raw text is one statement but the wrapped one is not: either text follows a `;`, or the
             // statement is not a plain query and cannot sit in a subselect.
-            return Err(rejected(if raw.to_bytes().contains(&b';') {
+            return Err(rejected(if is_select(con, raw) {
                 "remove the text after `;`"
             } else {
                 NOT_A_SELECT
@@ -408,8 +431,11 @@ unsafe fn inspect(
                 "the query cannot be checked; rewrite it more simply",
             ));
         }
-        let mut functions = Vec::new();
-        tree_functions(&tree, &mut functions);
+        let (mut functions, mut denied) = (Vec::new(), Vec::new());
+        tree_functions(&tree, &mut functions, &mut denied);
+        if let Some(f) = denied.first() {
+            return Err(rejected(format!("function {f} is not allowed")));
+        }
         check_allowed(functions)?;
 
         // Layer 1b: the plan.
@@ -424,6 +450,24 @@ unsafe fn inspect(
         plan_functions(&parsed, &mut functions);
         check_allowed(functions)
     }
+}
+
+/// Whether `sql` (one statement) is a plain query: `json_serialize_sql` only serializes `SELECT`s.
+///
+/// # Safety
+/// `con` must be a live connection.
+unsafe fn is_select(con: ffi::duckdb_connection, sql: &CStr) -> bool {
+    let literal = sql.to_string_lossy().replace('\'', "''");
+    let Ok(probe) = CString::new(format!("SELECT json_serialize_sql('{literal}')")) else {
+        return false;
+    };
+    // SAFETY: `con` is live per the caller's contract.
+    let Ok(out) = (unsafe { run(con, &probe) }) else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(&out)
+        .ok()
+        .is_some_and(|v| v.get("error") == Some(&serde_json::Value::Bool(false)))
 }
 
 /// The number of statements in `sql` (0 for a syntax error, with DuckDB's message).

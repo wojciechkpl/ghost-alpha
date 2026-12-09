@@ -1342,7 +1342,6 @@ dependencies = [
  "governor",
  "indicatif",
  "libc",
- "libduckdb-sys",
  "mime_guess",
  "nalgebra",
  "ort",

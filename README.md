@@ -892,8 +892,9 @@ engine: the query runs in a read-only transaction on an instance with external a
 loading off and a locked configuration, so writes, file access, `ATTACH`, `COPY` and extension loading
 fail even if the pre-check misjudged. Limits: a row cap, a 2 GB memory limit with no spill to disk
 (the pre-check runs under it too), and a 30 s timeout. The timeout is best effort: DuckDB ignores
-interrupts in some planning steps, for example a dynamic `PIVOT`, which runs a `DISTINCT` query while it
-is planned. A store file can be open only once per process. Backfilled history is treated as the vendor's view (a bar is known from its own date), and
+interrupts in some planning steps. A dynamic `PIVOT` (no explicit list) is rejected because it runs a
+`DISTINCT` query while it is planned and cannot be checked; give the `PIVOT` an explicit `IN (...)` list.
+Scalar functions that plan SQL while the query runs (`json_serialize_plan`) are refused by name. A store file can be open only once per process. Backfilled history is treated as the vendor's view (a bar is known from its own date), and
 the library API (`ghost_alpha::market`) is the way to load data until the daily ingestion lands.
 
 Global flags: `-c <path>` (config file), `-v` (verbose logging), `--fixed-weights` (disable adaptive engine).

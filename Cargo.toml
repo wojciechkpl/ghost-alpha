@@ -30,7 +30,7 @@ test-support = []
 mcp = ["rmcp", "schemars"]
 sentiment = ["ort", "tokenizers"]
 # Local daily market store on DuckDB (`ghost-alpha-terminal`). Off by default: the bundled DuckDB adds ~35 MB.
-terminal = ["dep:duckdb", "dep:libduckdb-sys"]
+terminal = ["dep:duckdb"]
 
 [dependencies]
 tokio        = { version = "1", features = ["full"] }
@@ -70,9 +70,7 @@ tokenizers   = { version = "0.15", optional = true }
 
 # Terminal market store (optional - enabled via `cargo build --features terminal`)
 # No default features: they pull a downloader (ureq, ring) and pkg-config probing that a bundled build never uses.
-# `libduckdb-sys` is a direct dependency only to keep its `capi-v1` feature (the C API bindings `duckdb` needs).
 duckdb       = { version = "1.20001", default-features = false, features = ["bundled", "chrono", "json"], optional = true }
-libduckdb-sys = { version = "1.20001", default-features = false, features = ["capi-v1"], optional = true }
 
 # Web dashboard (ghost-alpha serve)
 axum         = "0.7"

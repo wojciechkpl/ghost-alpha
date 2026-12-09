@@ -1021,3 +1021,206 @@ fn test_query_readonly_when_plan_is_too_deep_should_reject_it_as_too_complex() {
     );
     assert_eq!(scalar(&store, "SELECT 1"), "1");
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Review round 4 follow-ups (Y1, Y3): scalar functions that plan SQL, json table functions, PIVOT forms
+// ---------------------------------------------------------------------------------------------------
+
+/// Peak growth of this process's resident memory (MB) while `f` runs, sampled with `ps`; `None` when `ps`
+/// is unavailable.
+fn rss_growth_mb<R>(f: impl FnOnce() -> R) -> (R, Option<u64>) {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::Arc;
+    let pid = std::process::id().to_string();
+    let rss_kb = |pid: &str| -> Option<u64> {
+        let o = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", pid])
+            .output()
+            .ok()?;
+        String::from_utf8_lossy(&o.stdout).trim().parse().ok()
+    };
+    let Some(base) = rss_kb(&pid) else {
+        return (f(), None);
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let peak = Arc::new(AtomicU64::new(base));
+    let sampler = {
+        let (stop, peak, pid) = (stop.clone(), peak.clone(), pid.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if let Some(kb) = rss_kb(&pid) {
+                    peak.fetch_max(kb, Ordering::Relaxed);
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        })
+    };
+    let r = f();
+    stop.store(true, Ordering::Relaxed);
+    sampler.join().unwrap();
+    (
+        r,
+        Some(peak.load(Ordering::Relaxed).saturating_sub(base) / 1024),
+    )
+}
+
+/// Y1: `json_serialize_plan` binds (and with `optimize := true` constant-folds) arbitrary SQL while the
+/// query runs. It is rejected by name wherever it appears in the parse tree.
+#[test]
+fn test_query_readonly_when_json_serialize_plan_is_called_should_reject_it_wherever_it_appears() {
+    let (_dir, store) = seeded();
+    for sql in [
+        "SELECT json_serialize_plan('SELECT 1')",
+        "SELECT json_serialize_plan('SELECT 1', optimize := true)",
+        "SELECT json_serialize_plan('SELECT 1', optimize := false)",
+        "SELECT JSON_SERIALIZE_PLAN('SELECT 1')",
+        "SELECT * FROM (SELECT json_serialize_plan('SELECT 1') AS p)",
+        "WITH c AS (SELECT json_serialize_plan('SELECT 1') AS p) SELECT * FROM c",
+        "SELECT CASE WHEN true THEN json_serialize_plan('SELECT 1') ELSE 'x' END",
+        "SELECT length(json_serialize_plan('SELECT 1'))",
+        "SELECT coalesce(json_serialize_plan('SELECT 1'), 'x')",
+        "SELECT 1 WHERE json_serialize_plan('SELECT 1') IS NOT NULL",
+    ] {
+        let r = store.query_readonly(sql, 10);
+        assert!(r.is_err(), "must be rejected: {sql:?} -> {r:?}");
+    }
+    assert_eq!(scalar(&store, "SELECT 1"), "1");
+}
+
+/// Y1: the optimizing form would pre-compute `list_sum(range(25000000))` outside the memory limit and the
+/// timeout. Under a 64MB store it must fail fast, with no large allocation.
+#[test]
+fn test_query_readonly_when_json_serialize_plan_tries_to_fold_a_big_constant_should_fail_fast() {
+    let dir = TempDir::new().unwrap();
+    let store = small_store(&dir);
+    let started = Instant::now();
+    let (r, grown) = rss_growth_mb(|| {
+        store.query_readonly_with_timeout(
+            "SELECT json_serialize_plan('SELECT list_sum(range(25000000))', optimize := true)",
+            10,
+            Duration::from_secs(2),
+        )
+    });
+    assert!(r.is_err(), "{r:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "took {:?}",
+        started.elapsed()
+    );
+    match grown {
+        Some(mb) => assert!(mb < 300, "process grew by {mb} MB"),
+        None => eprintln!("note: `ps` unavailable; memory growth not checked"),
+    }
+    assert_eq!(scalar(&store, "SELECT 1"), "1");
+}
+
+/// Y1: the denylist is on the planning functions only; pure json scalar functions keep working.
+#[test]
+fn test_query_readonly_when_pure_json_functions_are_used_should_work() {
+    let (_dir, store) = seeded();
+    assert_eq!(
+        one(&store, r#"SELECT '{"a":1}'::JSON ->> 'a'"#),
+        Some("1".to_string())
+    );
+    assert_eq!(
+        one(&store, r#"SELECT json_extract_string('{"a":"x"}', 'a')"#),
+        Some("x".to_string())
+    );
+    assert_eq!(
+        one(&store, r#"SELECT json_array_length('[1,2,3]')"#),
+        Some("3".to_string())
+    );
+}
+
+/// Y3: json table functions and the "run serialized SQL" function are not on the allowlist.
+#[test]
+fn test_query_readonly_when_json_table_functions_are_used_should_reject_them() {
+    let (_dir, store) = seeded();
+    for sql in [
+        "SELECT * FROM json_execute_serialized_sql(json_serialize_sql('SELECT 1'))",
+        "SELECT * FROM json_each('[1,2]')",
+        "SELECT * FROM json_tree('[1,2]')",
+        "SELECT * FROM json_each('{\"a\":1}')",
+        "SELECT * FROM (SELECT * FROM json_tree('[1,2]'))",
+    ] {
+        let r = store.query_readonly(sql, 10);
+        assert!(r.is_err(), "must be rejected: {sql:?} -> {r:?}");
+    }
+}
+
+/// Y3: a PIVOT without an explicit IN list runs a DISTINCT while planning; it cannot be checked, so it is
+/// rejected.
+#[test]
+fn test_query_readonly_when_pivot_has_no_in_list_should_reject_it() {
+    let (_dir, store) = seeded();
+    for sql in [
+        "PIVOT (SELECT 'a' AS k, 1 AS v) ON k USING sum(v)",
+        "SELECT * FROM (PIVOT (SELECT 'a' AS k, 1 AS v) ON k USING sum(v))",
+        "PIVOT daily_bars ON security_id USING sum(close)",
+    ] {
+        let e = store.query_readonly(sql, 10).unwrap_err();
+        assert!(matches!(e, MarketError::Rejected(_)), "{sql:?}: {e:?}");
+    }
+    let e = store
+        .query_readonly("PIVOT (SELECT 'a' AS k, 1 AS v) ON k USING sum(v)", 10)
+        .unwrap_err();
+    assert!(
+        e.to_string().contains("cannot be checked"),
+        "message should say the query cannot be checked: {e}"
+    );
+}
+
+/// Y3: with an explicit IN list a PIVOT is fine, in the DuckDB statement form, wrapped in a subquery, and
+/// in the SQL-standard form. All three give the same table: a = 1 + 10 = 11, b = 2.
+#[test]
+fn test_query_readonly_when_pivot_has_an_in_list_should_return_the_pivoted_values() {
+    let (_dir, store) = seeded();
+    let data = "SELECT 'a' AS k, 1 AS v UNION ALL SELECT 'b', 2 UNION ALL SELECT 'a', 10";
+    for sql in [
+        format!("PIVOT ({data}) ON k IN ('a', 'b') USING sum(v)"),
+        format!("SELECT * FROM (PIVOT ({data}) ON k IN ('a', 'b') USING sum(v))"),
+        format!("SELECT * FROM ({data}) PIVOT (sum(v) FOR k IN ('a', 'b'))"),
+    ] {
+        let r = store
+            .query_readonly(&sql, 10)
+            .unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+        assert_eq!(r.columns, vec!["a", "b"], "{sql}");
+        assert_eq!(
+            r.rows,
+            vec![vec![Some("11".to_string()), Some("2".to_string())]],
+            "{sql}"
+        );
+    }
+}
+
+/// Y3: a `;` inside a string literal is data, not a statement separator.
+#[test]
+fn test_query_readonly_when_semicolon_is_inside_a_string_should_return_it_verbatim() {
+    let (_dir, store) = seeded();
+    assert_eq!(one(&store, "SELECT 'a;b' AS s"), Some("a;b".to_string()));
+    assert_eq!(one(&store, "SELECT 'x;y' -- note"), Some("x;y".to_string()));
+    assert_eq!(one(&store, "SELECT ';' AS s;"), Some(";".to_string()));
+}
+
+/// Y3: a rejected non-SELECT whose text contains `;` in a literal gets the "single SELECT" message, not
+/// the "text after `;`" one.
+#[test]
+fn test_query_readonly_when_rejected_statement_has_a_semicolon_in_a_string_should_say_single_select(
+) {
+    let (_dir, store) = seeded();
+    for sql in [
+        "PRAGMA table_info('a;b')",
+        "DELETE FROM securities WHERE name = 'a;b'",
+    ] {
+        let e = store.query_readonly(sql, 10).unwrap_err();
+        let msg = e.to_string();
+        assert!(
+            msg.to_lowercase().contains("single select"),
+            "{sql:?}: expected the single-SELECT message: {msg}"
+        );
+        assert!(
+            !msg.contains("after `;`") && !msg.contains("after ;"),
+            "{sql:?}: wrong message: {msg}"
+        );
+    }
+}
