@@ -864,6 +864,38 @@ prices (rounded to cents). The command refuses inputs where the unrounded lowest
 ghost-alpha qv bands --iv-bear 214 --iv-base 262 --iv-bull 301 --tier A --price 250 --format json
 ```
 
+### Local market store (`ghost-alpha-terminal`, optional)
+
+A separate binary with a local daily market store on [DuckDB](https://duckdb.org). It is behind the
+`terminal` feature, so the default build and the `ghost-alpha` binary (under 15 MB) never link DuckDB; the
+terminal binary is about 45 MB because DuckDB is bundled. No network: extension autoinstall is off.
+
+```bash
+cargo build --release --features terminal          # builds target/release/ghost-alpha-terminal
+export GHOST_ALPHA_MARKET_DIR=~/data/ghost-alpha/market   # or [terminal] data_dir in config.toml
+ghost-alpha-terminal store init
+ghost-alpha-terminal store stats
+ghost-alpha-terminal bars AAPL --from 2024-01-01 --as-of 2024-06-30 --adjust total --format csv
+ghost-alpha-terminal sql "SELECT security_id, count(*) FROM daily_bars GROUP BY 1" --max-rows 20
+```
+
+Prices are stored unadjusted; splits and dividends are separate rows and adjustment (`raw`, `split`,
+`total`) happens on read. Every bar and action is versioned by `known_from`, so `--as-of` reproduces what
+was known on that date. The default folder is `~/Library/Application Support/ghost-alpha/market` on macOS
+and `$XDG_DATA_HOME` (or `~/.local/share`) plus `ghost-alpha/market` elsewhere. `sql` runs one read-only `SELECT` (use `SELECT * FROM pragma_version()`, not `PRAGMA version`). The text is
+wrapped so the row cap is part of the query; every cell is text and SQL NULL is JSON `null`. Text after a
+`;` is refused. Two layers protect the store. The first is a best-effort pre-check in a throw-away
+DuckDB: exactly one statement, and every table function in the parse tree and in the plan must be on an
+allowlist (`range`, `generate_series`, `unnest`, `summary`, read-only metadata such as `duckdb_tables()`;
+`query()`, `query_table()`, `checkpoint()`, `read_*` and the rest are refused). The hard boundary is the
+engine: the query runs in a read-only transaction on an instance with external access and extension
+loading off and a locked configuration, so writes, file access, `ATTACH`, `COPY` and extension loading
+fail even if the pre-check misjudged. Limits: a row cap, a 2 GB memory limit with no spill to disk
+(the pre-check runs under it too), and a 30 s timeout. The timeout is best effort: DuckDB ignores
+interrupts in some planning steps, for example a dynamic `PIVOT`, which runs a `DISTINCT` query while it
+is planned. A store file can be open only once per process. Backfilled history is treated as the vendor's view (a bar is known from its own date), and
+the library API (`ghost_alpha::market`) is the way to load data until the daily ingestion lands.
+
 Global flags: `-c <path>` (config file), `-v` (verbose logging), `--fixed-weights` (disable adaptive engine).
 
 ---
@@ -972,8 +1004,10 @@ src/
 │   ├── server.rs              McpServer — JSON-RPC 2.0 over stdin/stdout
 │   └── tools.rs               5 MCP tools: screen_stock, score_breakdown, etc.
 │
+├── market/                    Local daily market store (pure math always built; DuckDB store: feature `terminal`)
 └── bin/
-    └── ghost-alpha-mcp.rs     Standalone MCP binary
+    ├── ghost-alpha-mcp.rs     Standalone MCP binary
+    └── ghost-alpha-terminal.rs  Market store CLI (requires `--features terminal`)
 ```
 
 ---
