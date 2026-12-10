@@ -107,9 +107,12 @@ name = "projection_mc"
 harness = false
 
 # The bundled DuckDB (C++) is compiled with the profile's opt-level; at 0 every query takes tens of
-# milliseconds and the terminal tests run ten times slower. Only built with `--features terminal`.
+# milliseconds and the terminal tests run ten times slower. Its C++ debug info (about 1.7 GB in
+# `libduckdb.a`) is dropped: on Linux it is linked into every test binary and fills CI runners.
+# Only built with `--features terminal`.
 [profile.dev.package.libduckdb-sys]
 opt-level = 2
+debug = false
 
 [profile.release]
 lto = true

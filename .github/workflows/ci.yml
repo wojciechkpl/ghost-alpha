@@ -63,6 +63,11 @@ jobs:
           key: ${{ runner.os }}-cargo-int-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-int-
 
+      # tests/market_build.rs resolves the `terminal` feature with `cargo tree --offline`,
+      # so the optional DuckDB crates must be in the local registry.
+      - name: Fetch all locked dependencies
+        run: cargo fetch --locked
+
       - name: Integration + E2E tests
         run: cargo test
 
@@ -103,6 +108,11 @@ jobs:
   terminal:
     name: Terminal (DuckDB)
     runs-on: ubuntu-latest
+    env:
+      # Every test binary links the bundled DuckDB; full debug info and incremental state
+      # fill the runner's disk.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
 
