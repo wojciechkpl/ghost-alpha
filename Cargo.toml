@@ -18,12 +18,19 @@ path = "src/lib.rs"
 name = "ghost-alpha-mcp"
 path = "src/bin/ghost-alpha-mcp.rs"
 
+[[bin]]
+name = "ghost-alpha-terminal"
+path = "src/bin/ghost-alpha-terminal.rs"
+required-features = ["terminal"]
+
 [features]
 default = []
 integration = []
 test-support = []
 mcp = ["rmcp", "schemars"]
 sentiment = ["ort", "tokenizers"]
+# Local daily market store on DuckDB (`ghost-alpha-terminal`). Off by default: the bundled DuckDB adds ~35 MB.
+terminal = ["dep:duckdb"]
 
 [dependencies]
 tokio        = { version = "1", features = ["full"] }
@@ -61,6 +68,10 @@ schemars     = { version = "1", optional = true }
 ort          = { version = "2.0.0-rc.11", features = ["load-dynamic"], optional = true }
 tokenizers   = { version = "0.15", optional = true }
 
+# Terminal market store (optional - enabled via `cargo build --features terminal`)
+# No default features: they pull a downloader (ureq, ring) and pkg-config probing that a bundled build never uses.
+duckdb       = { version = "1.20001", default-features = false, features = ["bundled", "chrono", "json"], optional = true }
+
 # Web dashboard (ghost-alpha serve)
 axum         = "0.7"
 tower-http   = { version = "0.5", features = ["compression-gzip"] }
@@ -94,6 +105,14 @@ harness = false
 [[bench]]
 name = "projection_mc"
 harness = false
+
+# The bundled DuckDB (C++) is compiled with the profile's opt-level; at 0 every query takes tens of
+# milliseconds and the terminal tests run ten times slower. Its C++ debug info (about 1.7 GB in
+# `libduckdb.a`) is dropped: on Linux it is linked into every test binary and fills CI runners.
+# Only built with `--features terminal`.
+[profile.dev.package.libduckdb-sys]
+opt-level = 2
+debug = false
 
 [profile.release]
 lto = true

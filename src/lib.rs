@@ -8,6 +8,7 @@ pub mod data;
 pub mod error;
 pub mod fundamentals;
 pub mod jobs;
+pub mod market;
 pub mod mcp;
 pub mod optimize;
 pub mod output;
